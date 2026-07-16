@@ -1,45 +1,93 @@
 pipeline {
-    agent {
-        docker {
-            image 'node:22'
-            args '-v /var/run/docker.sock:/var/run/docker.sock'
-        }
-    }
+    agent any
 
     environment {
         IMAGE_NAME = "task"
+        IMAGE_TAG = "${BUILD_NUMBER}"
     }
 
     stages {
-        stage('Checkout') {
+
+        stage('SCM Pull') {
             steps {
                 checkout scm
             }
         }
 
-        stage('Install Dependencies') {
+        stage('Install Dependencies & Run Tests') {
             steps {
-                sh 'npm install'
+                sh '''
+                    npm install
+                    npm test
+                '''
             }
         }
 
-        stage('Build Image') {
+        stage('Build Docker Image') {
             steps {
-                sh 'docker build -t ${IMAGE_NAME}:latest .'
+                sh '''
+                    docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .
+                '''
             }
         }
 
         stage('Deploy') {
             steps {
-                sh 'docker compose up -d --build'
+                sh '''
+                    docker compose down || true
+                    docker compose up -d
+                '''
+            }
+        }
+
+        stage('Wait for Application') {
+            steps {
+                sh '''
+                    for i in {1..10}; do
+                        if curl -f http://localhost:3000/health > /dev/null 2>&1; then
+                            echo "Application is ready"
+                            exit 0
+                        fi
+                        echo "Waiting..."
+                        sleep 3
+                    done
+                    exit 1
+                '''
+            }
+        }
+
+        stage('Verify Deployment') {
+            steps {
+                sh '''
+                    echo "Home Endpoint:"
+                    curl http://localhost:3000/
+
+                    echo ""
+                    echo "Health Endpoint:"
+                    curl http://localhost:3000/health
+
+                    echo ""
+                    echo "Tasks Endpoint:"
+                    curl http://localhost:3000/api/tasks
+                '''
             }
         }
     }
 
     post {
         always {
-            sh 'docker compose down || true'
+            sh '''
+                docker image prune -f || true
+            '''
             cleanWs()
+        }
+
+        success {
+            echo "Build and Deployment Successful!"
+        }
+
+        failure {
+            echo "Build Failed!"
         }
     }
 }
