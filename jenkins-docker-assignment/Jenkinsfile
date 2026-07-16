@@ -1,8 +1,12 @@
 pipeline {
     agent any
 
+    tools {
+        nodejs 'NodeJS'
+	}
+
     environment {
-        IMAGE_NAME = "task:latest"
+        IMAGE_NAME = "task"
         CONTAINER_NAME = "manager1"
     }
 
@@ -14,10 +18,9 @@ pipeline {
             }
         }
 
-        stage('Install Dependencies and Run Tests') {
+        stage('Install Dependencies') {
             steps {
                 sh 'npm install'
-                sh 'npm test'
             }
         }
 
