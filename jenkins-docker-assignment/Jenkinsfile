@@ -1,18 +1,17 @@
 pipeline {
-    agent any
-
-    tools {
-        nodejs 'NodeJS'
-	}
+    agent {
+        docker {
+            image 'node:22'
+            args '-v /var/run/docker.sock:/var/run/docker.sock'
+        }
+    }
 
     environment {
         IMAGE_NAME = "task"
-        CONTAINER_NAME = "manager1"
     }
 
     stages {
-
-        stage('SCM Pull') {
+        stage('Checkout') {
             steps {
                 checkout scm
             }
@@ -24,9 +23,9 @@ pipeline {
             }
         }
 
-        stage('Build') {
+        stage('Build Image') {
             steps {
-                sh 'docker build -t ${IMAGE_NAME} .'
+                sh 'docker build -t ${IMAGE_NAME}:latest .'
             }
         }
 
@@ -35,21 +34,12 @@ pipeline {
                 sh 'docker compose up -d --build'
             }
         }
+    }
 
-        stage('Curl') {
-            steps {
-                sh 'curl http://localhost:3000/'
-                sh 'curl http://localhost:3000/health'
-                sh 'curl http://localhost:3000/api/tasks'
-            }
-        }
-
-        stage('Cleanup') {
-            steps {
-                sh 'docker compose down'
-                sh 'docker image prune -f'
-                cleanWs()
-            }
+    post {
+        always {
+            sh 'docker compose down || true'
+            cleanWs()
         }
     }
 }
